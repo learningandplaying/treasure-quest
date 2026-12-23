@@ -2909,7 +2909,9 @@ async function finalChest(s){
 
 /* ---------- album ---------- */
 function album(){
- if(LESSON){openModal(`<h3>${tr('ألبوم الدرس: ','Lesson album: ','Album de la leçon : ')}${esc(LESSON.title)}</h3>${LESSON.qs.map(x=>`<p style="font-size:26px;margin:14px 0;border-bottom:3px solid #d2ad74;padding-bottom:8px"><bdi>${esc(x.q)}</bdi><br><b><bdi>${esc(x.a)}</bdi></b>${x.why?'<br><small>'+esc(x.why)+'</small>':''}</p>`).join('')}<br><button class="btn" data-close>${tr('رجوع','Back','Retour')}</button>`);$('[data-close]').onclick=closeModal;return}
+ if(LESSON){openModal(`<h3>${tr('ألبوم الدرس: ','Lesson album: ','Album de la leçon : ')}${esc(LESSON.title)}</h3><p style="font-size:24px">${tr('اضغط على البطاقة لإخفاء الإجابة واختبار نفسك','Tap a card to hide the answer and test yourself','Touche une carte pour cacher la réponse et t’entraîner')}</p>${LESSON.qs.map((x,i)=>`<button class="card lc" data-n="${i}" style="display:block;width:100%;height:auto;margin:12px 0;padding:14px;font-size:26px">${bidi(x.q)}<br><b class="ans">${bidi(x.a)}</b>${x.why?'<br><small>'+esc(x.why)+'</small>':''}</button>`).join('')}<br><button class="btn" data-close>${tr('رجوع','Back','Retour')}</button>`);
+  document.querySelectorAll('.lc').forEach(c=>c.onclick=()=>{const t=c.querySelector('.ans'),x=LESSON.qs[+c.dataset.n];c.dataset.h=c.dataset.h?'':'1';t.innerHTML=c.dataset.h?M(QM):bidi(x.a);const w=c.querySelector('small');if(w)w.style.visibility=c.dataset.h?'hidden':''});
+  $('[data-close]').onclick=closeModal;return}
  openModal(`<h3>${tr('ألبوم الدرس','Lesson album','Album')}</h3><p style="font-size:24px">${tr('اضغط على البطاقة لإخفاء الناتج واختبار نفسك','Tap a card to hide the result and test yourself','Touche une carte pour cacher le résultat et t’entraîner')}</p><div class="cards">${[...Array(10)].map((_,i)=>`<button class="card" data-n="${i+1}">${M(fact(i+1))}</button>`).join('')}</div><br><button class="btn" data-close>${tr('رجوع','Back','Retour')}</button>`);
  document.querySelectorAll('.card').forEach(c=>c.onclick=()=>{const n=+c.dataset.n;c.dataset.h=c.dataset.h?'':'1';c.innerHTML=M(c.dataset.h?`2 × ${n} = ${QM}`:fact(n))});
  $('[data-close]').onclick=closeModal;
@@ -2976,15 +2978,28 @@ async function send(){
  $('#cp').onclick=async()=>{const t=$('#msg');try{await navigator.clipboard.writeText(text)}catch(e){t.select();document.execCommand('copy')}toast(tr('تم النسخ','Copied','Copié'))};
  $('[data-close]').onclick=closeModal;
 }
+/* ---------- automatic results sheet (Google Apps Script) ---------- */
+const SHEET_URL='https://script.google.com/macros/s/AKfycbwXinPTZ17kRXzlfm-JpIEz-JHHt-wRMx-CFfIFChZNNhIUX32AAtZjToj7VRP1NRN1/exec';
+const okSheet=u=>/^https:\/\/script\.google\.com\/(a\/macros\/[^\/]+|macros)\/s\/[\w-]+\/exec$/.test(u||'');
+const sheetUrl=()=>{const u=LESSON?LESSON.sheet:SHEET_URL;return okSheet(u)?u:''};
+async function autoSend(R){
+ const u=sheetUrl(),n=$('#auto');if(!u||!n)return;
+ const ok=()=>tr('✅ أُرسلت نتيجتك إلى المعلم','✅ Your result was sent to your teacher','✅ Ton résultat a été envoyé au professeur');
+ if(G.sent){n.textContent=ok();return}
+ n.textContent=tr('جارٍ إرسال النتيجة…','Sending your result…','Envoi du résultat…');
+ try{await fetch(u,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({name:G.name,lesson:lessonName(),right:R.right,total:TOTAL,pct:R.pct,mins:R.mins,weak:R.weak.map(k=>LESSON?weakText(k):fact(k)).join(' ، ')})});G.sent=true;n.textContent=ok()}
+ catch(e){n.textContent=tr('⚠️ لم تُرسل النتيجة. اضغط «أرسل نتيجتي»','⚠️ Not sent. Press “Send my result”','⚠️ Non envoyé. Appuie sur « Envoyer »')}
+}
 function showResults(){
  busy=true;parts=[];const R=report();show('results');
  $('#results').innerHTML=`<div class="paper"><h2>${tr('نتيجة','Result','Résultat')}: ${esc(G.name)}</h2><div class="score">${M(R.right+' / '+TOTAL)}</div><p style="font-size:30px">${tr(`النسبة ${R.pct}% — المدة ${R.mins} دقيقة`,`${R.pct}% — ${R.mins} min`,`${R.pct} % — ${R.mins} min`)}</p></div>
+ <p id="auto" style="text-align:center;color:#fff;font-size:28px;font-weight:800"></p>
  <div class="row"><button class="btn green" id="dl">${tr('تنزيل Excel','Download Excel','Télécharger Excel')}</button><button class="btn blue" id="sendB">${tr('أرسل نتيجتي','Send my result','Envoyer mon résultat')}</button></div>
  <div class="paper"><h2>${tr('نقاط تحتاج إلى مراجعة','Things to review','Points à revoir')}</h2>${R.weak.length?R.weak.map(n=>`<span class="weak">${LESSON?bidi(weakText(n)):M(fact(n))}</span>`).join(''):`<p style="font-size:30px">${tr('لا توجد أخطاء، ممتاز! ⭐','No mistakes, excellent! ⭐','Aucune erreur, excellent ! ⭐')}</p>`}</div>
  <div class="paper"><h2>${tr('تفاصيل الإجابات','Your answers','Tes réponses')}</h2><table><tr><th>${tr('السؤال','Question','Question')}</th><th>${tr('إجابتك','You','Toi')}</th><th>${tr('الصحيح','Correct','Correct')}</th><th></th></tr>${R.rows.map(r=>`<tr><td>${r.q.id[0]==='t'?r.q.text:view(r.q,r.q.plain)}</td><td>${view(r.q,r.chosen)}</td><td>${view(r.q,r.q.ans)}</td><td>${r.ok?'✅':'❌'}</td></tr>`).join('')}</table></div>
  <div class="row"><button class="btn" id="alb">${tr('ألبوم الدرس','Lesson album','Album')}</button><button class="btn" id="again">${tr('لعبة جديدة','New game','Rejouer')}</button></div>${$('#home .book').outerHTML}<p style="text-align:center;color:#fff;font-size:22px;font-weight:800">${tr('© 2026 آسيا المطلق | <bdi>Learning &amp; Playing</bdi> — جميع الحقوق محفوظة','© 2026 Asia Almotlak | <bdi>Learning &amp; Playing</bdi> — All rights reserved','© 2026 Asia Almotlak | <bdi>Learning &amp; Playing</bdi> — Tous droits réservés')}</p>`;
  $('#results').scrollTop=0;
- $('#dl').onclick=download;$('#sendB').onclick=send;$('#alb').onclick=album;
+ $('#dl').onclick=download;$('#sendB').onclick=send;autoSend(R);$('#alb').onclick=album;
  $('#again').onclick=()=>{$('#name').value='';setHero(null);show('cover')};
 }
 
@@ -3020,19 +3035,23 @@ function teacher(){
  <input class="in" id="tt" placeholder="${tr('اسم الدرس','Lesson name','Nom de la leçon')}"><div id="cardsQ"></div>
  <button class="btn blue" id="tadd">${tr('+ سؤال جديد','+ New question','+ Nouvelle question')}</button>
  <details id="pbox"><summary>${tr('عندك أسئلة جاهزة؟ الصقها هنا','Have ready questions? Paste them here','Questions prêtes ? Colle-les ici')}</summary><p style="font-size:20px">${tr('كل سطر: السؤال | الصحيح | خطأ | خطأ | شرح','Each line: question | correct | wrong | wrong | explanation','Chaque ligne : question | juste | faux | faux | explication')}</p><textarea class="in" id="tq" style="height:160px"></textarea><button class="btn" id="tfill">${tr('عبّئ الخانات','Fill the boxes','Remplir les cases')}</button></details>
+ <input class="in" id="ts" dir="ltr" placeholder="${tr('رابط جدول النتائج (اختياري)','Results sheet link (optional)','Lien du tableau (facultatif)')}">
  <div id="err"></div>
  <div class="row"><button class="btn green" id="tlink">${tr('رابط وباركود للطلاب','Student link + QR','Lien + QR élèves')}</button><button class="btn blue" id="ttry">${tr('جرّبها','Try it','Essayer')}</button><button class="btn" id="tdl">${tr('ملف بدون نت','Offline file','Fichier hors ligne')}</button></div><button class="btn" data-close>${tr('رجوع','Back','Retour')}</button>`);
  const add=(r,i)=>{const d=el('div','qcard');d.innerHTML=`<b>${tr('سؤال','Question','Question')} ${i+1}</b>`+fields().map((p,j)=>`<input class="f f${j}" placeholder="${p}">`).join('');
   d.querySelectorAll('input').forEach((inp,j)=>{inp.value=r[j]||'';const way=()=>inp.dir=!inp.value?tr('rtl','ltr','ltr'):hasArabic(inp.value)?'rtl':'ltr';way();inp.addEventListener('input',way);inp.oninput=()=>{r[j]=inp.value;$('#err').textContent=''}});$('#cardsQ').appendChild(d)};
  const draw=()=>{$('#cardsQ').innerHTML='';draft.rows.forEach(add)};
  draw();$('#tt').value=draft.t;$('#tt').oninput=e=>draft.t=e.target.value;
+ $('#ts').value=draft.s||'';$('#ts').oninput=e=>draft.s=e.target.value;
  $('#tadd').onclick=()=>{if(draft.rows.length>=18){toast(tr('الحد الأقصى 18 سؤالاً','Maximum 18 questions','18 questions maximum'));return}const r=blank();draft.rows.push(r);add(r,draft.rows.length-1);$('#cardsQ').lastChild.querySelector('input').focus()};
  $('#tfill').onclick=()=>{const got=$('#tq').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split('|').map(v=>v.trim());return[p[0]||'',p[1]||'',p[2]||'',p[3]||'',p.slice(4).join(' ')]});
   if(!got.length)return;const keep=draft.rows.filter(r=>r.some(v=>v.trim()));draft.rows=keep.concat(got).slice(0,18);draw();$('#tq').value='';$('#pbox').open=false;toast(tr('تمت التعبئة','Done','C’est rempli'))};
- const read=()=>{const r=parseLesson(draft.t,draft.rows);$('#err').textContent=r.error||'';return r.lesson};
+ const read=()=>{const r=parseLesson(draft.t,draft.rows),u=(draft.s||'').trim();
+  if(!r.error&&u&&!okSheet(u))r.error=tr('رابط الجدول غير صحيح. يجب أن ينتهي بـ /exec','Wrong sheet link. It must end with /exec','Lien incorrect. Il doit finir par /exec');
+  $('#err').textContent=r.error||'';if(r.error)return;if(u)r.lesson.sheet=u;return r.lesson};
  $('#ttry').onclick=()=>{const L=read();if(!L)return;useLesson(L);closeModal();toast(tr('جاهزة! اكتب اسماً وابدأ','Ready! Write a name and start','C’est prêt ! Écris un nom et commence'))};
- $('#tlink').onclick=()=>{const L=read();if(L)shareLink(L)};
- $('#tdl').onclick=()=>{const L=read();if(!L)return;
+ $('#tlink').onclick=()=>{const L=read();if(!L)return;useLesson(L);shareLink(L)};
+ $('#tdl').onclick=()=>{const L=read();if(!L)return;useLesson(L);
   const json=JSON.stringify(L).replace(/</g,'\\u003c');
   const html=SRC.replace(/(<script type="application\/json" id="lesson">)[\s\S]*?(<\/script>)/,(m,a,b)=>a+json+b);
   const a=el('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='TreasureQuest-'+(L.title.replace(/[^\p{L}\p{N}]+/gu,'-')||'lesson')+'.html';document.body.appendChild(a);a.click();a.remove();toast(tr('تم التنزيل','Downloaded','Téléchargé'))};
@@ -3045,12 +3064,12 @@ $('#teach').onclick=teacher;
 const b64=u=>{let s='';u.forEach(c=>s+=String.fromCharCode(c));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const pipe=async(u,T)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new T('deflate-raw'))).arrayBuffer());
-async function packLesson(L){const u=new TextEncoder().encode(JSON.stringify([L.lang&&L.lang!=='ar'?[L.title,L.lang]:L.title,...L.qs.map(x=>[x.q,x.a,x.w1,x.w2,x.why])]));
+async function packLesson(L){const u=new TextEncoder().encode(JSON.stringify([L.sheet?[L.title,L.lang||'ar',L.sheet]:L.lang&&L.lang!=='ar'?[L.title,L.lang]:L.title,...L.qs.map(x=>[x.q,x.a,x.w1,x.w2,x.why])]));
  return window.CompressionStream?'z'+b64(await pipe(u,CompressionStream)):'p'+b64(u)}
 async function unpackLesson(t){let u=unb64(t.slice(1));if(t[0]==='z')u=await pipe(u,DecompressionStream);
  let [title,...rows]=JSON.parse(new TextDecoder().decode(u));
- const qs=rows.map(([q,a,w1,w2,why])=>({q:String(q),a:String(a),w1:String(w1),w2:String(w2),why:String(why||'')}));let lang='ar';if(Array.isArray(title))[title,lang]=title;
- if(!title||qs.length<5||qs.length>18)throw 0;return{title:String(title),qs,lang:['en','fr'].includes(lang)?lang:'ar'}}
+ const qs=rows.map(([q,a,w1,w2,why])=>({q:String(q),a:String(a),w1:String(w1),w2:String(w2),why:String(why||'')}));let lang='ar',sheet='';if(Array.isArray(title))[title,lang,sheet]=title;
+ if(!title||qs.length<5||qs.length>18)throw 0;return{title:String(title),qs,lang:['en','fr'].includes(lang)?lang:'ar',sheet:okSheet(sheet)?sheet:''}}
 async function copyText(t,box){try{await navigator.clipboard.writeText(t)}catch(e){box.select();document.execCommand('copy')}toast(tr('تم نسخ الرابط','Link copied','Lien copié'))}
 async function shareLink(L){
  if(!/^https?:$/.test(location.protocol)){$('#err').textContent=tr('الرابط والباركود يعملان بعد رفع اللعبة على الإنترنت، وفتحها من رابطها. من الملف استخدم «تنزيل لعبة الطلاب».','The link and QR work once the game is online and opened from its web address. From a file, use “Offline file”.','Le lien et le QR fonctionnent quand le jeu est en ligne. Depuis un fichier, utilise « Fichier hors ligne ».');return}
